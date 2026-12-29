@@ -57,6 +57,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -222,6 +228,16 @@ private fun SearchSection(event: EventUi, onAppendNotes: (String) -> Unit) {
     }
 }
 
+// Vuelve tocables los links de las notas (boletos, publicación original)
+@Composable
+private fun withLinks(text: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    val style = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+    Regex("""https?://\S+""").findAll(text).forEach {
+        addLink(LinkAnnotation.Url(it.value, style), it.range.first, it.range.last + 1)
+    }
+}
+
 @Composable
 private fun InfoRow(icon: ImageVector, label: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,7 +252,7 @@ private fun InfoRow(icon: ImageVector, label: String, value: String) {
         Spacer(Modifier.width(14.dp))
         Column {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyLarge)
+            Text(withLinks(value), style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

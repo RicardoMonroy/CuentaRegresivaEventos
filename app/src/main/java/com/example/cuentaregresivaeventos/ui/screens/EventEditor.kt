@@ -82,17 +82,18 @@ fun EventEditor(
     onReadFlyer: suspend (String) -> FlyerResult?,
     onDismiss: () -> Unit,
     onSave: (title: String, place: String, city: String, description: String?, image: String?, dateTimeMillis: Long) -> Unit,
-    initialImage: String? = null
+    initialImage: String? = null,
+    prefill: FlyerData? = null
 ) {
-    var title by rememberSaveable { mutableStateOf(initial?.title ?: "") }
-    var place by rememberSaveable { mutableStateOf(initial?.place ?: "") }
-    var city by rememberSaveable { mutableStateOf(initial?.city ?: "") }
-    var description by rememberSaveable { mutableStateOf(initial?.description ?: "") }
+    var title by rememberSaveable { mutableStateOf(initial?.title ?: prefill?.title ?: "") }
+    var place by rememberSaveable { mutableStateOf(initial?.place ?: prefill?.place ?: "") }
+    var city by rememberSaveable { mutableStateOf(initial?.city ?: prefill?.city ?: "") }
+    var description by rememberSaveable { mutableStateOf(initial?.description ?: prefill?.notes ?: "") }
     var image by rememberSaveable { mutableStateOf(initial?.imagePath ?: initialImage) }
     // DatePicker de Material trabaja en medianoche UTC; la hora se guarda aparte
-    var dateUtc by rememberSaveable { mutableStateOf(initial?.dateTimeMillis?.let { localToUtcDate(it) }) }
-    var hour by rememberSaveable { mutableStateOf(initial?.dateTimeMillis?.let { calendarOf(it).get(Calendar.HOUR_OF_DAY) }) }
-    var minute by rememberSaveable { mutableStateOf(initial?.dateTimeMillis?.let { calendarOf(it).get(Calendar.MINUTE) }) }
+    var dateUtc by rememberSaveable { mutableStateOf(initial?.dateTimeMillis?.let { localToUtcDate(it) } ?: prefill?.let(::utcDateOf)) }
+    var hour by rememberSaveable { mutableStateOf(initial?.dateTimeMillis?.let { calendarOf(it).get(Calendar.HOUR_OF_DAY) } ?: prefill?.hour) }
+    var minute by rememberSaveable { mutableStateOf(initial?.dateTimeMillis?.let { calendarOf(it).get(Calendar.MINUTE) } ?: prefill?.minute) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
@@ -109,10 +110,7 @@ fun EventEditor(
         city = pick(city, data.city)
         description = pick(description, data.notes)
         if (data.hasDate && (dateUtc == null || overwrite)) {
-            dateUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                clear()
-                set(data.year!!, data.month!! - 1, data.day!!)
-            }.timeInMillis
+            dateUtc = utcDateOf(data)
         }
         if (data.hour != null && (hour == null || overwrite)) {
             hour = data.hour
@@ -405,6 +403,12 @@ private fun RowScope.PickerField(
 }
 
 private fun calendarOf(millis: Long): Calendar = Calendar.getInstance().apply { timeInMillis = millis }
+
+private fun utcDateOf(data: FlyerData): Long? = if (!data.hasDate) null else
+    Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(data.year!!, data.month!! - 1, data.day!!)
+    }.timeInMillis
 
 // Fecha local -> medianoche UTC del mismo día (formato que espera DatePicker)
 private fun localToUtcDate(localMillis: Long): Long {

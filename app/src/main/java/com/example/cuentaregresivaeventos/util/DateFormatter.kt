@@ -67,6 +67,12 @@ object DateFormatter {
     }
 
     /**
+     * Fecha corta con año: "18 mar 2027"
+     */
+    fun formatDayMonth(date: java.time.LocalDate): String =
+        "${date.dayOfMonth} ${spanishShortMonths[date.monthValue - 1]} ${date.year}"
+
+    /**
      * Cuenta regresiva para el widget como (número, unidad)
      * Ejemplo: ("12", "días"), ("5", "horas"), ("30", "min")
      */

@@ -231,7 +231,7 @@ object FlyerTextParser {
         Normalizer.normalize(text.uppercase(), Normalizer.Form.NFD).replace(Regex("""\p{Mn}+"""), "").trim()
 
     // "FORO 28" -> "Foro 28"; texto que ya trae minúsculas se respeta
-    private fun prettify(text: String): String {
+    internal fun prettify(text: String): String {
         val trimmed = text.trim().trim('@', '-', '·', '|', ':').trim()
         if (trimmed.any { it.isLowerCase() }) return trimmed
         return trimmed.split(Regex("""\s+""")).joinToString(" ") { word ->

@@ -19,6 +19,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.cuentaregresivaeventos.agenda.ConcertCheckWorker
 import com.example.cuentaregresivaeventos.data.EventDatabase
 import com.example.cuentaregresivaeventos.data.EventRepository
 import com.example.cuentaregresivaeventos.ui.EventViewModel
@@ -30,11 +31,18 @@ class MainActivity : ComponentActivity() {
     // Flyer recibido con "Compartir" desde otra app, pendiente de abrir en el editor
     private var sharedImage by mutableStateOf<String?>(null)
 
+    // El aviso de conciertos nuevos abre la agenda
+    private var openAgenda by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Tras rotar la pantalla el intent sigue igual; solo se lee al crear la actividad por primera vez
-        if (savedInstanceState == null) sharedImage = sharedImageOf(intent)
+        if (savedInstanceState == null) {
+            sharedImage = sharedImageOf(intent)
+            openAgenda = intent?.action == ACTION_OPEN_AGENDA
+        }
+        ConcertCheckWorker.scheduleWeekly(applicationContext)
 
         // Crear DB y repositorio una sola vez
         val db = EventDatabase.getInstance(applicationContext)
@@ -50,7 +58,9 @@ class MainActivity : ComponentActivity() {
                         repository = repository,
                         application = application,
                         sharedImage = sharedImage,
-                        onSharedImageHandled = { sharedImage = null }
+                        onSharedImageHandled = { sharedImage = null },
+                        openAgenda = openAgenda,
+                        onAgendaOpened = { openAgenda = false }
                     )
                 }
             }
@@ -60,12 +70,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         sharedImageOf(intent)?.let { sharedImage = it }
+        if (intent.action == ACTION_OPEN_AGENDA) openAgenda = true
     }
 
     private fun sharedImageOf(intent: Intent?): String? =
         intent?.takeIf { it.action == Intent.ACTION_SEND && it.type?.startsWith("image/") == true }
             ?.let { IntentCompat.getParcelableExtra(it, Intent.EXTRA_STREAM, Uri::class.java) }
             ?.toString()
+
+    companion object {
+        const val ACTION_OPEN_AGENDA = "com.example.cuentaregresivaeventos.ACTION_OPEN_AGENDA"
+    }
 }
 
 @Composable
@@ -73,7 +88,9 @@ fun CountdownApp(
     repository: EventRepository,
     application: android.app.Application,
     sharedImage: String?,
-    onSharedImageHandled: () -> Unit
+    onSharedImageHandled: () -> Unit,
+    openAgenda: Boolean,
+    onAgendaOpened: () -> Unit
 ) {
     // Factory para el ViewModel con dependencia repository y application
     val factory = object : ViewModelProvider.Factory {
@@ -109,6 +126,8 @@ fun CountdownApp(
         },
         onReadFlyer = viewModel::readFlyer,
         sharedImage = sharedImage,
-        onSharedImageHandled = onSharedImageHandled
+        onSharedImageHandled = onSharedImageHandled,
+        openAgenda = openAgenda,
+        onAgendaOpened = onAgendaOpened
     )
 }

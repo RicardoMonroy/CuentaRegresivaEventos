@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +39,7 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.cuentaregresivaeventos.flyer.FlyerData
 import com.example.cuentaregresivaeventos.flyer.FlyerResult
 import com.example.cuentaregresivaeventos.ui.EventUi
 import com.example.cuentaregresivaeventos.util.DateFormatter
@@ -67,12 +71,17 @@ fun CountdownScreen(
     onUpdateEvent: (EventUi) -> Unit,
     onReadFlyer: suspend (String) -> FlyerResult?,
     sharedImage: String? = null,
-    onSharedImageHandled: () -> Unit = {}
+    onSharedImageHandled: () -> Unit = {},
+    openAgenda: Boolean = false,
+    onAgendaOpened: () -> Unit = {}
 ) {
     var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showEditor by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var editorImage by rememberSaveable { mutableStateOf<String?>(null) }
+    // Basta remember: al recrear la pantalla el editor ya guardó sus propios campos
+    var editorPrefill by remember { mutableStateOf<FlyerData?>(null) }
+    var showAgenda by rememberSaveable { mutableStateOf(false) }
 
     // Flyer compartido desde otra app: abrir "Nuevo evento" con esa imagen
     LaunchedEffect(sharedImage) {
@@ -80,14 +89,34 @@ fun CountdownScreen(
             selectedId = null
             editingId = null
             editorImage = sharedImage
+            editorPrefill = null
             showEditor = true
             onSharedImageHandled()
+        }
+    }
+    LaunchedEffect(openAgenda) {
+        if (openAgenda) {
+            showEditor = false
+            showAgenda = true
+            onAgendaOpened()
         }
     }
     // El estado del scroll vive aquí para no perder la posición al volver del detalle
     val gridState = rememberLazyGridState()
 
-    AnimatedContent(
+    if (showAgenda) {
+        BackHandler { showAgenda = false }
+        AgendaScreen(
+            events = events,
+            onBack = { showAgenda = false },
+            onAdd = { data, image ->
+                editingId = null
+                editorPrefill = data
+                editorImage = image
+                showEditor = true
+            }
+        )
+    } else AnimatedContent(
         targetState = events.find { it.id == selectedId },
         contentKey = { it?.id },
         transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -121,8 +150,10 @@ fun CountdownScreen(
                 onAdd = {
                     editingId = null
                     editorImage = null
+                    editorPrefill = null
                     showEditor = true
-                }
+                },
+                onOpenAgenda = { showAgenda = true }
             )
         }
     }
@@ -132,6 +163,7 @@ fun CountdownScreen(
         EventEditor(
             initial = editing,
             initialImage = editorImage,
+            prefill = editorPrefill,
             onReadFlyer = onReadFlyer,
             onDismiss = { showEditor = false },
             onSave = { title, place, city, description, image, dateTimeMillis ->
@@ -162,7 +194,8 @@ private fun EventListScreen(
     now: () -> Long,
     gridState: LazyGridState,
     onOpen: (EventUi) -> Unit,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    onOpenAgenda: () -> Unit
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     // derivedStateOf: el reloj cambia cada segundo, pero la lista solo se reparte cuando un evento pasa
@@ -174,6 +207,13 @@ private fun EventListScreen(
         topBar = {
             LargeTopAppBar(
                 title = { Text(if (upcoming.isEmpty()) "Mis eventos" else "Próximos eventos") },
+                actions = {
+                    TextButton(onClick = onOpenAgenda) {
+                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Conciertos")
+                    }
+                },
                 scrollBehavior = scrollBehavior
             )
         },

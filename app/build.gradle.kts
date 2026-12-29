@@ -15,8 +15,8 @@ android {
         applicationId = "com.example.cuentaregresivaeventos"
         minSdk = 26 // Gemini Nano (ML Kit GenAI) requiere API 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.7.1"
+        versionCode = 9
+        versionName = "0.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -95,4 +95,8 @@ dependencies {
     // Lectura de flyers en el teléfono: OCR y Gemini Nano
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.genai.prompt)
+
+    // Agenda de conciertos: lectura de la página y revisión semanal
+    implementation(libs.jsoup)
+    implementation(libs.androidx.work.runtime.ktx)
 }
