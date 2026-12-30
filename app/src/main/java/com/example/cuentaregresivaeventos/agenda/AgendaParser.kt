@@ -16,8 +16,14 @@ data class Concert(
     val end: LocalDate,
     val place: String?,
     val city: String?,
-    val imageUrl: String?
-)
+    val imageUrl: String?,
+    /** Ya leído si la agenda lo incluye; si no, hay que abrir la página del concierto. */
+    val detail: ConcertDetail? = null,
+    /** El mismo concierto en la otra agenda. */
+    val otherUrls: List<String> = emptyList()
+) {
+    val urls get() = otherUrls + url
+}
 
 /** Una fecha de una gira. */
 data class TourStop(
@@ -128,8 +134,8 @@ object AgendaParser {
     }
 
     // "Ciudad de México, CDMX" -> "CDMX"; "MONTERREY, N.L." -> "Monterrey"
-    private fun cityName(text: String): String =
-        if (text.contains("CDMX", ignoreCase = true)) "CDMX" else FlyerTextParser.prettify(text.substringBefore(','))
+    internal fun cityName(text: String): String =
+        if (listOf("CDMX", "Ciudad de México").any { text.contains(it, ignoreCase = true) }) "CDMX" else FlyerTextParser.prettify(text.substringBefore(','))
 
     private fun known(text: String): String? = text.trim().takeUnless { it.isEmpty() || it.equals("TBA", ignoreCase = true) }
 
@@ -149,9 +155,13 @@ object BandMatcher {
         return name.isNotEmpty() && " ${normalize(text)} ".contains(" $name ")
     }
 
+    /** ¿Toca [band]? Busca en el título y, si ya se leyó, en el cartel. */
+    fun plays(concert: Concert, band: String): Boolean =
+        mentions(concert.title, band) || concert.detail?.lineup.orEmpty().any { mentions(it, band) }
+
     /** ¿Ya está entre los eventos? Por el link guardado en las notas o por misma banda y fecha. */
     fun isAdded(concert: Concert, eventTitle: String, eventNotes: String?, eventDate: LocalDate): Boolean =
-        eventNotes?.contains(concert.url) == true ||
+        concert.urls.any { eventNotes?.contains(it) == true } ||
             (eventDate in concert.start..concert.end && compact(eventTitle).let { it.length >= 3 && it in compact(concert.title) })
 
     // Con la fecha ya coincidiendo basta una comparación laxa: "Over Kill" es "Overkill"

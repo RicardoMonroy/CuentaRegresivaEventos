@@ -24,7 +24,6 @@ import com.example.cuentaregresivaeventos.util.DateFormatter
 import kotlinx.coroutines.delay
 import java.io.IOException
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
@@ -36,28 +35,20 @@ class ConcertCheckWorker(context: Context, params: WorkerParameters) : Coroutine
         val (bands, known) = store.state()
         if (bands.isEmpty()) return Result.success()
 
-        val concerts = try {
-            MetalTower.agenda(applicationContext)
-        } catch (e: IOException) {
-            if (runAttemptCount < 3) return Result.retry()
-            notify("No pude revisar la agenda", listOf("Metal Tower no respondió. Lo intento de nuevo la próxima semana."))
-            return Result.failure()
-        }
-        if (concerts.isEmpty()) {
-            // La agenda nunca está vacía: seguramente cambió el diseño de la página
-            notify("No pude leer la agenda", listOf("Parece que Metal Tower cambió su página; hay que ajustar la app."))
-            return Result.failure()
-        }
+        val (concerts, problems, canRetry) = Agenda.load(applicationContext)
+        if (canRetry && runAttemptCount < 3) return Result.retry()
+        // Se avisa y se sigue: la otra agenda pudo cargar bien
+        if (problems.isNotEmpty()) notify("No pude revisar toda la agenda", problems)
 
         val found = concerts.associateWith { concert -> bandsIn(concert, bands) }
-        val urls = concerts.map { it.url }.toSet()
-        val matches = found.flatMap { (concert, names) -> names.map { BandMatch(concert.url, it) } }.toSet()
-        // Se olvidan los conciertos que ya salieron de la agenda
-        store.saveMatches(known.filter { it.url in urls }.toSet() + matches)
+        val urls = concerts.flatMap { it.urls }.toSet()
+        val matches = found.flatMap { (concert, names) -> names.flatMap { concert.matches(it) } }.toSet()
+        // Se olvidan los conciertos que ya salieron de la agenda; si una falló no se sabe cuáles son
+        store.saveMatches(known.filter { problems.isNotEmpty() || it.url in urls }.toSet() + matches)
 
         val events = EventDatabase.getInstance(applicationContext).eventDao().getAllEventsList()
         val news = found.filter { (concert, names) ->
-            names.any { BandMatch(concert.url, it) !in known } && events.none {
+            names.any { band -> concert.matches(band).none { it in known } } && events.none {
                 val date = Instant.ofEpochMilli(it.dateTimeMillis).atZone(ZoneId.systemDefault()).toLocalDate()
                 BandMatcher.isAdded(concert, it.title, it.description, date)
             }
@@ -69,13 +60,16 @@ class ConcertCheckWorker(context: Context, params: WorkerParameters) : Coroutine
         return Result.success()
     }
 
+    // Una por link: así no se avisa otra vez cuando el concierto aparece en la segunda agenda
+    private fun Concert.matches(band: String) = urls.map { BandMatch(it, band) }
+
     private suspend fun bandsIn(concert: Concert, bands: List<String>): List<String> {
-        val inTitle = bands.filter { BandMatcher.mentions(concert.title, it) }
-        if (inTitle.isNotEmpty() || concert.end.isBefore(LocalDate.now())) return inTitle
+        val playing = bands.filter { BandMatcher.plays(concert, it) }
+        if (playing.isNotEmpty() || concert.detail != null) return playing
         // Teloneros y festivales solo aparecen en la página del concierto; pausa para no cargar el sitio
         delay(1_000)
         val lineup = try {
-            MetalTower.detail(concert).lineup
+            Agenda.detail(concert).lineup
         } catch (e: IOException) {
             return emptyList() // se vuelve a revisar la próxima semana
         }

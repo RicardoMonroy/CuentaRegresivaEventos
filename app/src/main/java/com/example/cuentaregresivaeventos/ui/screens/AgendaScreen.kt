@@ -78,7 +78,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
-/** Agenda de Metal Tower: bandas que sigo arriba, sus conciertos y después el resto. */
+/** Agenda de Metal Tower y Mexapedia: bandas que sigo arriba, sus conciertos y después el resto. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgendaScreen(
@@ -139,10 +139,10 @@ fun AgendaScreen(
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    // El título basta casi siempre; `matches` suma teloneros y festivales que halló la revisión
+                    // `matches` suma teloneros y festivales de Metal Tower que halló la revisión semanal
                     val (mine, others) = state.concerts.partition { concert ->
                         bandState.bands.any {
-                            BandMatcher.mentions(concert.title, it) || BandMatch(concert.url, it) in bandState.matches
+                            BandMatcher.plays(concert, it) || BandMatch(concert.url, it) in bandState.matches
                         }
                     }
                     val row: @Composable (Concert) -> Unit = { concert ->
@@ -163,7 +163,7 @@ fun AgendaScreen(
                     concertRows(others, row)
                     item {
                         Text(
-                            "Fuente: metaltower.net. Toca un concierto para ver la publicación original.",
+                            "Fuentes: metaltower.net y mexapedia.mx. Toca un concierto para ver la publicación original.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -265,7 +265,8 @@ private fun ConcertRow(concert: Concert, added: Boolean, opening: Boolean, enabl
                 Text(concert.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(ConcertCheckWorker.dateText(concert), style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    listOfNotNull(concert.place, concert.city).joinToString(", ").ifEmpty { "Varias ciudades" },
+                    // Ciudad primero: el foro a veces trae la dirección y se corta
+                    listOfNotNull(concert.city, concert.place).joinToString(" · ").ifEmpty { "Varias ciudades" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

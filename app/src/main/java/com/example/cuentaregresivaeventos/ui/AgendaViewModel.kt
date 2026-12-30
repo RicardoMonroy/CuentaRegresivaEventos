@@ -5,11 +5,11 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.cuentaregresivaeventos.agenda.Agenda
 import com.example.cuentaregresivaeventos.agenda.BandStore
 import com.example.cuentaregresivaeventos.agenda.Concert
 import com.example.cuentaregresivaeventos.agenda.ConcertCheckWorker
 import com.example.cuentaregresivaeventos.agenda.ConcertDetail
-import com.example.cuentaregresivaeventos.agenda.MetalTower
 import com.example.cuentaregresivaeventos.agenda.TourStop
 import com.example.cuentaregresivaeventos.flyer.FlyerData
 import com.example.cuentaregresivaeventos.flyer.FlyerTextParser
@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
-import java.time.LocalDate
 
 sealed interface AgendaState {
     data object Loading : AgendaState
@@ -48,27 +47,13 @@ class AgendaViewModel(application: Application) : AndroidViewModel(application) 
     fun load() {
         _agenda.value = AgendaState.Loading
         viewModelScope.launch {
-            val cached = upcoming(MetalTower.cachedAgenda(getApplication()))
+            val cached = Agenda.cached(getApplication())
             if (cached.isNotEmpty()) _agenda.value = AgendaState.Ready(cached, "Actualizando…")
-            val problem = try {
-                val concerts = MetalTower.agenda(getApplication())
-                if (concerts.isNotEmpty()) {
-                    _agenda.value = AgendaState.Ready(upcoming(concerts))
-                    return@launch
-                }
-                "Metal Tower cambió su página y no pude leerla; hay que ajustar la app."
-            } catch (e: IOException) {
-                Log.w(TAG, "No se pudo abrir la agenda", e)
-                "Metal Tower no respondió. Revisa tu conexión o intenta más tarde."
-            }
-            _agenda.value = if (cached.isEmpty()) AgendaState.Error(problem)
-            else AgendaState.Ready(cached, "$problem Ves la última agenda guardada.")
+            val (concerts, problems) = Agenda.load(getApplication())
+            val problem = problems.joinToString(" ").ifEmpty { null }
+            _agenda.value = if (concerts.isEmpty() && problem != null) AgendaState.Error(problem)
+            else AgendaState.Ready(concerts, problem?.let { "$it Puede faltar información reciente." })
         }
-    }
-
-    private fun upcoming(concerts: List<Concert>): List<Concert> {
-        val today = LocalDate.now()
-        return concerts.filter { !it.end.isBefore(today) }.sortedBy { it.start }
     }
 
     fun addBand(name: String): Boolean = store.add(name).also { if (it) ConcertCheckWorker.checkSoon(getApplication()) }
@@ -78,7 +63,7 @@ class AgendaViewModel(application: Application) : AndroidViewModel(application) 
     /** Lee la página del concierto y baja su flyer; si algo falla sigue con lo que trae la agenda. */
     suspend fun pick(concert: Concert): PickedConcert {
         val detail = try {
-            MetalTower.detail(concert)
+            Agenda.detail(concert)
         } catch (e: IOException) {
             Log.w(TAG, "No se pudo abrir ${concert.url}", e)
             null
@@ -87,7 +72,7 @@ class AgendaViewModel(application: Application) : AndroidViewModel(application) 
             // Temporal: al guardar el evento la imagen se copia al almacenamiento de la app
             val file = File(getApplication<Application>().cacheDir, "flyer_${concert.url.hashCode()}")
             try {
-                MetalTower.downloadImage(url, file)
+                Agenda.downloadImage(url, file)
                 Uri.fromFile(file).toString()
             } catch (e: IOException) {
                 Log.w(TAG, "No se pudo bajar el flyer", e)
